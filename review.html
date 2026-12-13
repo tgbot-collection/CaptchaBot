@@ -59,6 +59,7 @@
       <option value="ham">ham</option>
     </select>
   </label>
+  <form id="search-form"><input id="search" type="search" maxlength="200" placeholder="搜索正文、Bio、名字" aria-label="搜索正文、Bio、名字"><button>搜索</button></form>
   <button id="refresh">刷新</button>
   <span id="total" aria-live="polite"></span>
   <div class="batch">
@@ -99,6 +100,8 @@
 <script>
   const filter = document.querySelector('#filter');
   const refresh = document.querySelector('#refresh');
+  const search = document.querySelector('#search');
+  let searchTerm = '';
   const all = document.querySelector('#all');
   const body = document.querySelector('tbody');
   const selected = document.querySelector('#selected');
@@ -143,7 +146,7 @@
     }
     for (const button of body.querySelectorAll('button')) button.disabled = busy;
     for (const button of batch) button.disabled = busy || !selection.size;
-    filter.disabled = refresh.disabled = busy;
+    filter.disabled = refresh.disabled = search.disabled = busy;
     previous.disabled = busy || cursors.length === 1;
     next.disabled = busy || !hasMore;
     page.textContent = `第 ${cursors.length} 页`;
@@ -244,10 +247,10 @@
     total.textContent = '';
     body.replaceChildren();
     while (true) {
-      const result = await request('/list', {status: filter.value, before: cursors.at(-1)});
+      const result = await request('/list', {status: filter.value, before: cursors.at(-1), search: searchTerm});
       rows = result.rows;
       hasMore = result.has_more;
-      total.textContent = filter.value === 'all'
+      total.textContent = filter.value === 'all' && !searchTerm
         ? `共 ${result.total} 条`
         : `筛选结果 ${result.filtered_total} 条 · 总计 ${result.total} 条`;
       if (rows.length || cursors.length === 1) break;
@@ -302,6 +305,7 @@
     if (!all.disabled && !event.target.closest('label')) all.click();
   });
   for (const button of batch) button.onclick = () => change(button.dataset.action, [...selection]);
+  document.querySelector('#search-form').onsubmit = event => { event.preventDefault(); if (busy) return; searchTerm = search.value.trim(); cursors = [null]; showPage(); };
   filter.onchange = () => { cursors = [null]; showPage(); };
   refresh.onclick = showPage;
   previous.onclick = () => { cursors.pop(); showPage(); };

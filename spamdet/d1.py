@@ -428,7 +428,7 @@ class D1Client:
         raise D1APIError("D1 批量标注未更新任何样本")
 
     async def list_review_samples(
-        self, status: str, before: str | None, limit: int
+        self, status: str, before: str | None, limit: int, search: str = ""
     ) -> tuple[list[dict[str, Any]], int, int]:
         if status not in ("all", "pending", "reviewed", "spam", "ham"):
             raise ValueError("无效的审核筛选项")
@@ -437,19 +437,27 @@ class D1Client:
             or len(before) > 19 or not 0 < int(before) <= 2**63 - 1
         ):
             raise ValueError("无效的分页游标")
+        if not isinstance(search, str) or len(search) > 200:
+            raise ValueError("无效的搜索内容")
         cursor = before or ""
         result = await self._query(
             """
-            WITH totals AS (
-                SELECT COUNT(*) AS total,
-                       COUNT(CASE WHEN ? = 'all' OR status = ? OR label = ? THEN 1 END) AS filtered_total
-                FROM samples
+            WITH matched AS (
+                SELECT * FROM samples
+                WHERE (? = 'all' OR status = ? OR label = ?)
+                  AND (? = '' OR instr(lower(COALESCE(text, '') || ' ' ||
+                    COALESCE(json_extract(message_json, '$.message.caption'), '') || ' ' ||
+                    COALESCE(json_extract(message_json, '$.user.bio'), '') || ' ' ||
+                    COALESCE(json_extract(message_json, '$.user.first_name'), '') || ' ' ||
+                    COALESCE(json_extract(message_json, '$.user.last_name'), '') || ' ' ||
+                    COALESCE(json_extract(message_json, '$.user.username'), '')), lower(?)) > 0)
+            ), totals AS (
+                SELECT (SELECT COUNT(*) FROM samples) AS total, COUNT(*) AS filtered_total FROM matched
             ),
             page AS (
                 SELECT id, message_json, text, status, label
-                FROM samples
+                FROM matched
                 WHERE (? = '' OR id < CAST(? AS INTEGER))
-                  AND (? = 'all' OR status = ? OR label = ?)
                 ORDER BY id DESC
                 LIMIT ?
             )
@@ -458,7 +466,7 @@ class D1Client:
             FROM totals LEFT JOIN page ON TRUE
             ORDER BY page.id DESC
             """,
-            (status, status, status, cursor, cursor, status, status, status, str(limit)),
+            (status, status, status, search, search, cursor, cursor, str(limit)),
         )
         rows = _result_rows(result)
         if not rows:

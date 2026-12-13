@@ -88,7 +88,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         async with D1Client.from_config(self.config) as client:
             if self.path == "/list":
                 rows, total, filtered_total = await client.list_review_samples(
-                    payload.get("status"), payload.get("before"), PAGE_SIZE + 1
+                    payload.get("status"), payload.get("before"), PAGE_SIZE + 1, payload.get("search", "")
                 )
                 return {
                     "rows": rows[:PAGE_SIZE], "has_more": len(rows) > PAGE_SIZE,

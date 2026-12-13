@@ -162,3 +162,5 @@ Story 019 增加显式启动的 `python -m spamdet.web_review`，服务绑定 `1
 
 - `POST /list` 接收 `status`（`all/pending/reviewed/spam/ham`）和 `before`（首屏为 null），返回 `rows/has_more/total/filtered_total`，其中 `total` 是样本总数，`filtered_total` 是不受游标限制的筛选匹配条数。按 ID 降序翻页，每页至多 50 条，ID 使用十进制字符串。
 - `POST /action` 接收 `action`（`spam/ham/delete`）和 `ids`（至多 50 个 ID 字符串），返回处理的 ID 数量 `count`。人工标注复用 `D1Client.label_samples`，删除以一条参数化 SQL 移除所选样本，已经不存在的 ID 也满足删除目标。两个端点只接收本机页面同源 JSON 请求。
+
+Story 025 的 `POST /list` 增加可选 `search`（最多 200 字符，默认空），按正文、caption、Bio、姓名和用户名做子串匹配，与状态筛选组合；计数和分页覆盖所有匹配记录。ASCII 字母忽略大小写，其余字符按原样匹配。SQL 参数绑定，不记录搜索内容。
