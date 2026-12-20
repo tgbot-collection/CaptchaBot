@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 import hashlib
 import json
+import logging
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
@@ -16,6 +17,7 @@ from .config import SpamLearningConfig
 from .schemas import SpamSample, sample_from_seed_text
 
 
+logger = logging.getLogger(__name__)
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 _LABELS = frozenset({"spam", "ham"})
 
@@ -579,16 +581,22 @@ class D1Client:
                     headers=self._headers,
                     timeout=self._timeout,
                 )
-            except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                if attempt >= self._max_retries:
-                    raise D1HTTPError("D1 请求超时或网络不可用") from exc
-                await self._retry_sleep(attempt)
-                continue
+            except httpx.RequestError as exc:
+                if (
+                    isinstance(exc, (httpx.TimeoutException, httpx.NetworkError))
+                    and attempt < self._max_retries
+                ):
+                    await self._retry_sleep(attempt)
+                    continue
+                logger.warning("D1 请求失败 error_type=%s attempts=%d", type(exc).__name__, attempt + 1)
+                # 原始异常可能包含请求详情，避免未捕获异常的 traceback 输出这些内容。
+                raise D1HTTPError("D1 请求超时或网络不可用") from None
 
             if response.status_code in _RETRYABLE_STATUS_CODES and attempt < self._max_retries:
                 await self._retry_sleep(attempt)
                 continue
             if not 200 <= response.status_code < 300:
+                logger.warning("D1 请求失败 http_status=%d attempts=%d", response.status_code, attempt + 1)
                 raise D1HTTPError(f"D1 HTTP 请求失败，状态码 {response.status_code}")
             break
 

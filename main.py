@@ -39,6 +39,8 @@ from spamdet import (
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logging.getLogger("apscheduler.executors.default").propagate = False
+# D1 失败由客户端记录脱敏告警，避免 HTTPX 的 INFO 日志输出完整数据库 URL。
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 load_dotenv(verbose=True)
 APP_ID = os.getenv("API_ID")

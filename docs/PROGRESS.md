@@ -31,3 +31,4 @@
 这里仅记录状态；真实验证方式/结果、决策、修改文件、风险和 commit hash 必须写入对应 Notes。每次新会话先阅读已完成的 Notes。
 
 - [x] 025 — 本地审核网页搜索 · [Notes](notes/025-notes.md) · 已完成
+- [x] 026 — D1 请求失败日志 · [Notes](notes/026-notes.md) · 已完成

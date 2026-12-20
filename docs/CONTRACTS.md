@@ -62,6 +62,8 @@ Story 002 的公共存储接口：
 
 D1 Query REST 客户端使用参数化 SQL、5 秒默认超时、最多 2 次默认重试和默认 4 并发上限。只重试网络/超时、429 和有限的 5xx；同时校验 Cloudflare 顶层 `success` 与每条 SQL 的 `result[].success`。异常文本不包含 Token 或 SQL 参数。
 
+Story 026 在 `spamdet.d1` 以 `WARNING` 记录最终 HTTP 请求失败。收到非 2xx 响应时记录 `http_status`，请求抛出异常时记录 `error_type`，两者均记录 `attempts`。日志只使用状态码、异常类名和尝试次数，省略 URL、请求头、SQL、SQL 参数、响应体和异常原文。中间失败后重试成功时不记录这条告警。Bot 将 `httpx` 的日志级别设为 `WARNING`，避免默认的请求日志输出完整 D1 URL。
+
 回调原子更新模式：
 
 ```sql

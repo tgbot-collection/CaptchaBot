@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 import json
 import sqlite3
+import traceback
 import unittest
 
 import httpx
@@ -295,10 +296,35 @@ class D1ResponseHandlingTests(unittest.IsolatedAsyncioTestCase):
 
         client = make_client(handler, max_retries=1)
         try:
-            self.assertEqual(await client.export_reviewed(), [])
+            with self.assertNoLogs("spamdet.d1", level="WARNING"):
+                self.assertEqual(await client.export_reviewed(), [])
             self.assertEqual(calls, 2)
         finally:
             await client._http.aclose()
+
+    async def test_final_http_error_logs_status_without_request_or_response(self) -> None:
+        sample = make_sample()
+        for status, attempts in ((403, 1), (503, 2)):
+            with self.subTest(status=status):
+                calls = 0
+
+                def handler(request: httpx.Request) -> httpx.Response:
+                    nonlocal calls
+                    calls += 1
+                    self.assertIn(sample.message.text, json.loads(request.content)["params"])
+                    return httpx.Response(status, text=f"secret-token {sample.message.text}")
+
+                client = make_client(handler, max_retries=1)
+                try:
+                    with self.assertLogs("spamdet.d1", level="WARNING") as logs:
+                        with self.assertRaises(D1HTTPError):
+                            await client.create_pending(sample)
+                    self.assertEqual(calls, attempts)
+                    self.assertEqual(logs.output, [
+                        f"WARNING:spamdet.d1:D1 请求失败 http_status={status} attempts={attempts}"
+                    ])
+                finally:
+                    await client._http.aclose()
 
     async def test_http_200_top_level_business_failure(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
@@ -330,22 +356,31 @@ class D1ResponseHandlingTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client._http.aclose()
 
-    async def test_network_error_is_bounded_and_does_not_leak_token(self) -> None:
-        calls = 0
+    async def test_network_error_logs_type_without_exception_details(self) -> None:
+        sample = make_sample()
+        for error_type, attempts in ((httpx.ConnectTimeout, 2), (httpx.RemoteProtocolError, 1)):
+            with self.subTest(error_type=error_type.__name__):
+                calls = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            nonlocal calls
-            calls += 1
-            raise httpx.ConnectTimeout("secret-token", request=request)
+                def handler(request: httpx.Request) -> httpx.Response:
+                    nonlocal calls
+                    calls += 1
+                    raise error_type(f"secret-token {sample.message.text}", request=request)
 
-        client = make_client(handler, max_retries=1)
-        try:
-            with self.assertRaises(D1HTTPError) as caught:
-                await client.stats()
-            self.assertEqual(calls, 2)
-            self.assertNotIn("secret-token", str(caught.exception))
-        finally:
-            await client._http.aclose()
+                client = make_client(handler, max_retries=1)
+                try:
+                    with self.assertLogs("spamdet.d1", level="WARNING") as logs:
+                        with self.assertRaises(D1HTTPError) as caught:
+                            await client.create_pending(sample)
+                    self.assertEqual(calls, attempts)
+                    self.assertEqual(logs.output, [
+                        f"WARNING:spamdet.d1:D1 请求失败 error_type={error_type.__name__} attempts={attempts}"
+                    ])
+                    formatted_error = "".join(traceback.format_exception(caught.exception))
+                    self.assertNotIn("secret-token", formatted_error)
+                    self.assertNotIn(sample.message.text, formatted_error)
+                finally:
+                    await client._http.aclose()
 
 
 class D1ConfigTests(unittest.TestCase):
